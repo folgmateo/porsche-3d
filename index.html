@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>911 Style 3D</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0c0f;overflow:hidden;font-family:system-ui,sans-serif}
+#ui{position:fixed;left:24px;bottom:20px;color:#cfd3da;font-size:13px;letter-spacing:.02em}
+#ui b{display:block;font-size:22px;color:#fff;margin-bottom:4px;font-weight:600}
+#colors{position:fixed;right:24px;bottom:20px;display:flex;gap:10px}
+#colors button{width:28px;height:28px;border-radius:50%;border:2px solid #fff3;cursor:pointer}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="ui"><b>911 · Concept</b>Arrastra para girar · rueda para zoom</div>
+<div id="colors">
+<button style="background:#b3121b" data-c="#9e0d15"></button>
+<button style="background:#d9d9d9" data-c="#c9ccd0"></button>
+<button style="background:#1c1d20" data-c="#111214"></button>
+<button style="background:#2f6d4b" data-c="#1f4d35"></button>
+<button style="background:#f2b705" data-c="#e0a800"></button>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0c0f);
+scene.fog = new THREE.Fog(0x0b0c0f, 12, 30);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(-6.5, 2.4, 5.5);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.6, 0);
+controls.enableDamping = true;
+controls.minDistance = 4; controls.maxDistance = 14;
+controls.maxPolarAngle = Math.PI/2 - 0.03;
+controls.autoRotate = true; controls.autoRotateSpeed = 0.6;
+controls.addEventListener('start', ()=>controls.autoRotate=false);
+
+// Lights
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(4, 8, 3); key.castShadow = true;
+key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-5,right:5,top:5,bottom:-5});
+key.shadow.radius = 6; key.shadow.bias = -0.0005;
+scene.add(key);
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x111111, 0.4));
+
+// Floor: glossy dark showroom
+const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 96),
+  new THREE.MeshStandardMaterial({color:0x121316, roughness:0.35, metalness:0.2}));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+// soft contact shadow
+const sc = document.createElement('canvas'); sc.width = sc.height = 256;
+const g = sc.getContext('2d'); const gr = g.createRadialGradient(128,128,10,128,128,128);
+gr.addColorStop(0,'rgba(0,0,0,0.85)'); gr.addColorStop(1,'rgba(0,0,0,0)');
+g.fillStyle = gr; g.fillRect(0,0,256,256);
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.8),
+  new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc), transparent:true, depthWrite:false}));
+shadow.rotation.x = -Math.PI/2; shadow.position.y = 0.002; scene.add(shadow);
+
+// Materials
+const paint = new THREE.MeshPhysicalMaterial({color:0x9e0d15, metalness:0.6, roughness:0.28,
+  clearcoat:1, clearcoatRoughness:0.03, envMapIntensity:1.4});
+const glass = new THREE.MeshPhysicalMaterial({color:0x05070a, metalness:0.9, roughness:0.04,
+  clearcoat:1, envMapIntensity:2});
+const black = new THREE.MeshStandardMaterial({color:0x050505, roughness:0.6});
+const trim = new THREE.MeshStandardMaterial({color:0x0e0e10, roughness:0.35, metalness:0.4});
+const chrome = new THREE.MeshStandardMaterial({color:0xdddddd, metalness:1, roughness:0.12});
+const rimMat = new THREE.MeshStandardMaterial({color:0x8a8d92, metalness:1, roughness:0.22});
+const tireMat = new THREE.MeshStandardMaterial({color:0x111111, roughness:0.85});
+const lightMat = new THREE.MeshPhysicalMaterial({color:0xffffff, emissive:0xeaf2ff, emissiveIntensity:2.2,
+  roughness:0.05, transmission:0.2});
+const tailMat = new THREE.MeshStandardMaterial({color:0x550000, emissive:0xff1020, emissiveIntensity:2.5});
+
+const car = new THREE.Group(); scene.add(car);
+
+function extrude(shape, width, mat, bevel=0.08){
+  const geo = new THREE.ExtrudeGeometry(shape, {depth:width - bevel*2, bevelEnabled:true,
+    bevelThickness:bevel, bevelSize:bevel, bevelSegments:10, curveSegments:48});
+  geo.translate(0,0,-(width - bevel*2)/2);
+  const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; car.add(m); return m;
+}
+
+// Lower body side profile (front = -x)
+const body = new THREE.Shape();
+body.moveTo(-2.18,0.28);
+body.lineTo(2.12,0.28);
+body.quadraticCurveTo(2.3,0.3,2.3,0.5);
+body.quadraticCurveTo(2.3,0.78,2.05,0.86);
+body.lineTo(-0.55,0.9);
+body.quadraticCurveTo(-1.7,0.86,-2.05,0.7);
+body.quadraticCurveTo(-2.3,0.58,-2.26,0.42);
+body.quadraticCurveTo(-2.24,0.3,-2.18,0.28);
+extrude(body, 1.86, paint, 0.12);
+
+// Cabin / fastback
+const cab = new THREE.Shape();
+cab.moveTo(-0.75,0.86);
+cab.quadraticCurveTo(-0.35,1.12,-0.05,1.27);
+cab.quadraticCurveTo(0.35,1.34,0.7,1.29);
+cab.bezierCurveTo(1.25,1.2,1.75,1.0,2.1,0.86);
+cab.lineTo(-0.75,0.86);
+extrude(cab, 1.42, paint, 0.1);
+
+// Side windows
+const win = new THREE.Shape();
+win.moveTo(-0.55,0.95);
+win.quadraticCurveTo(-0.25,1.13,-0.02,1.22);
+win.quadraticCurveTo(0.35,1.27,0.68,1.23);
+win.quadraticCurveTo(1.0,1.15,1.3,0.98);
+win.lineTo(-0.55,0.95);
+extrude(win, 1.445, glass, 0.02);
+// B-pillar
+const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.28,1.455), trim);
+pillar.position.set(0.55,1.1,0); pillar.rotation.z = -0.25; car.add(pillar);
+
+// Windshield & rear glass (angled panels)
+function panel(x1,y1,x2,y2,w,mat){
+  const len = Math.hypot(x2-x1,y2-y1);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len,0.02,w), mat);
+  m.position.set((x1+x2)/2,(y1+y2)/2,0);
+  m.rotation.z = Math.atan2(y2-y1,x2-x1); car.add(m); return m;
+}
+panel(-0.78,0.93,-0.1,1.31,1.3,glass);
+panel(0.85,1.3,1.65,1.07,1.1,glass);
+
+// Wheel wells
+const wheelX = [-1.42, 1.32];
+for(const x of wheelX){
+  const well = new THREE.Mesh(new THREE.CylinderGeometry(0.44,0.44,1.9,48), black);
+  well.rotation.x = Math.PI/2; well.position.set(x,0.38,0); car.add(well);
+}
+
+// Wheels
+function wheel(x,z,rear){
+  const w = new THREE.Group();
+  const width = rear?0.3:0.25;
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(0.29,0.085,24,64), tireMat);
+  tire.scale.z = width/0.17;
+  const tread = new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.37,width,64,1,true), tireMat);
+  tread.rotation.x = Math.PI/2;
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.29,width*0.9,48,1,true), trim);
+  barrel.rotation.x = Math.PI/2;
+  w.add(tire,tread,barrel);
+  const face = new THREE.Group();
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.28,0.018,12,64), chrome);
+  face.add(lip);
+  for(let i=0;i<5;i++){
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.07,0.26,0.04), rimMat);
+    s.geometry.translate(0,0.14,0);
+    s.rotation.z = i*Math.PI*2/5; face.add(s);
+    const s2 = s.clone(); s2.rotation.z += 0.18; s2.scale.set(0.6,1,0.8); face.add(s2);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.06,32), rimMat);
+  hub.rotation.x = Math.PI/2; face.add(hub);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.065,24), black);
+  cap.rotation.x = Math.PI/2; face.add(cap);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.02,48), new THREE.MeshStandardMaterial({color:0x777777,metalness:1,roughness:0.4}));
+  disc.rotation.x = Math.PI/2; disc.position.z = -0.05*Math.sign(z); w.add(disc);
+  const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.16,0.06), new THREE.MeshStandardMaterial({color:0xf2c200,roughness:0.4}));
+  caliper.position.set(0.15,0.12,-0.02*Math.sign(z)); w.add(caliper);
+  face.position.z = Math.sign(z)*width*0.38;
+  w.add(face);
+  w.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+  w.position.set(x,0.37,z);
+  car.add(w); return w;
+}
+const wheels = [wheel(-1.42,0.8,false),wheel(-1.42,-0.8,false),wheel(1.32,0.81,true),wheel(1.32,-0.81,true)];
+
+// Headlights (round, on fenders)
+for(const z of [-0.6,0.6]){
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14,0.025,16,48), chrome);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14,32,16,0,Math.PI*2,0,Math.PI/2), lightMat);
+  const grp = new THREE.Group(); grp.add(ring, lamp);
+  lamp.rotation.x = -Math.PI/2;
+  grp.position.set(-2.04,0.74,z); grp.rotation.y = -Math.PI/2; grp.rotation.x = 0.0;
+  grp.rotateX(-0.45);
+  car.add(grp);
+  // DRL dots
+  for(let i=0;i<4;i++){
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.012,8,8), lightMat);
+    const a = i*Math.PI/2+Math.PI/4; d.position.set(Math.cos(a)*0.08,Math.sin(a)*0.08,0.06);
+    grp.add(d);
+  }
+}
+// Front intakes
+for(const z of [-0.6,0,0.6]){
+  const intake = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.1,z===0?0.5:0.3), trim);
+  intake.position.set(-2.27,0.38,z); car.add(intake);
+}
+// Tail light bar
+const tail = new THREE.Mesh(new THREE.BoxGeometry(0.04,0.045,1.75), tailMat);
+tail.position.set(2.29,0.74,0); car.add(tail);
+// Rear spoiler lip & grille
+const grille = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.02,1.2), trim);
+grille.position.set(1.95,0.885,0); car.add(grille);
+for(let i=0;i<9;i++){ const s=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.025,0.02), chrome);
+  s.position.set(1.95,0.895,-0.5+i*0.125); car.add(s);}
+// Exhausts
+for(const z of [-0.25,0.25]){
+  const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.12,24,1,true), chrome);
+  ex.rotation.z = Math.PI/2; ex.position.set(2.3,0.33,z); car.add(ex);
+}
+// Side skirts & mirrors
+for(const s of [-1,1]){
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(2.1,0.06,0.04), trim);
+  skirt.position.set(-0.05,0.3,s*0.93); car.add(skirt);
+  const mirror = new THREE.Mesh(new THREE.SphereGeometry(0.08,24,16), paint);
+  mirror.scale.set(1.2,0.7,1); mirror.position.set(-0.45,1.0,s*0.86); mirror.castShadow=true; car.add(mirror);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.02,0.12), trim);
+  arm.position.set(-0.45,0.97,s*0.77); car.add(arm);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.025,0.01), chrome);
+  handle.position.set(0.1,0.82,s*0.935); car.add(handle);
+}
+
+car.position.x = 0.05;
+
+document.querySelectorAll('#colors button').forEach(b=>b.onclick=()=>paint.color.set(b.dataset.c));
+
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
+</script>
+</body>
+</html>
